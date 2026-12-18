@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sales Dashboard – 2027 Season</title>
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--text:#1c1f24;--muted:#6b7280;--line:#e5e7eb;--accent:#2563eb;--target:#c7d2e3;--bad:#dc2626;--ok:#16a34a}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--card:#181c22;--text:#e8eaed;--muted:#9aa3af;--line:#2a2f37;--accent:#60a5fa;--target:#3b4556;--bad:#f87171;--ok:#4ade80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 24px;border-bottom:1px solid var(--line);background:var(--card)}
+h1{font-size:18px;margin:0}
+.status{color:var(--muted);font-size:12px}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ok);margin-right:6px}
+.dot.err{background:var(--bad)}
+main{max-width:1200px;margin:0 auto;padding:20px 24px 48px}
+button,input{font:inherit;color:var(--text);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 10px}
+button{cursor:pointer}button:hover{border-color:var(--accent)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid{display:grid;gap:14px;margin-bottom:14px}
+.kpis{grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}
+.kpi .l{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.kpi .v{font-size:24px;font-weight:650;margin-top:2px;overflow-wrap:anywhere}
+.kpi .s{font-size:12px;color:var(--muted)}
+.prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin-top:8px}
+.prog i{display:block;height:100%;background:var(--accent)}
+h2{font-size:14px;margin:0 0 10px}
+.chartbox{position:relative;height:300px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:right;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--muted);font-weight:600;font-size:12px}
+tr.tot td{font-weight:700;border-top:2px solid var(--line)}
+.chip{display:inline-block;padding:1px 8px;border-radius:99px;font-size:11px;background:var(--line)}
+.chip.Completed{background:rgba(22,163,74,.2)}.chip.Inprogress{background:rgba(37,99,235,.22)}
+.g{background:rgba(22,163,74,.28)}.b{background:rgba(180,130,70,.32)}.u{background:rgba(59,130,246,.28)}.r{background:rgba(220,38,38,.28)}
+.na{color:var(--muted)}
+#msg{display:none;border-color:var(--bad);margin-bottom:14px}
+#msg b{color:var(--bad)}
+#settings{display:none;margin-bottom:14px}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;margin-bottom:10px}
+.row label{color:var(--muted);font-size:12px;display:flex;flex-direction:column;gap:2px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend span i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+@media (max-width:480px){main{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Sales Dashboard – 2027 Season</h1>
+  <div class="status"><span class="dot" id="dot"></span><span id="status">Loading…</span>
+    &nbsp;<button id="refresh">Refresh</button> <button id="gear">Settings</button></div>
+</header>
+<main>
+  <div class="card" id="msg"></div>
+
+  <div class="card" id="settings">
+    <div class="row">
+      <label>Google Sheet ID<input id="s_id"></label>
+      <label>Dashboard tab gid<input id="s_gid"></label>
+      <label>Auto-refresh (seconds)<input id="s_ref" type="number" min="15"></label>
+      <label>Green at or above (%)<input id="s_g" type="number"></label>
+      <label>Target met from (%)<input id="s_m" type="number"></label>
+      <label>Near miss from (%)<input id="s_n" type="number"></label>
+    </div>
+    <button id="apply">Save &amp; reload</button> <button id="reset">Reset</button>
+  </div>
+
+  <div class="grid kpis" id="kpis"></div>
+
+  <div class="card grid" style="display:block">
+    <h2>Monthly target vs actual</h2>
+    <div class="chartbox"><canvas id="c_month"></canvas></div>
+  </div>
+
+  <div class="card grid" style="display:block">
+    <h2>Monthly target, actual, amount still needed and loss (all brands)</h2>
+    <div class="tw"><table id="t_month"></table></div>
+  </div>
+
+  <div class="card grid" style="display:block">
+    <h2>Brand-wise summary</h2>
+    <div class="tw"><table id="t_brand"></table></div>
+  </div>
+
+  <div class="card grid" style="display:block">
+    <h2>Brand × month achievement %</h2>
+    <div class="tw"><table id="t_heat"></table></div>
+    <div class="legend" id="legend"></div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+/* ===== Defaults (can also be changed from the Settings button) ===== */
+const DEFAULTS = { SHEET_ID:'1WJaaZKEuTL8yZYWcRTq_QJghD2z8QEybnN_df_b5B_U', GID:'828936833', REFRESH:60, T_GREEN:105, T_MET:100, T_NEAR:90 };
+/* Cell ranges on the Dashboard tab. Change only if you move things around in the sheet. */
+const RANGES = { row5:'A5:J5', row8:'A8:J8', meta:'L2:M2', months:'A33:J46', brands:'A50:J54', heat:'A60:M63' };
+/* ==================================================================== */
+
+const $=id=>document.getElementById(id);
+const store={get(){try{return JSON.parse(localStorage.getItem('dash27')||'{}')}catch(e){return{}}},set(v){try{localStorage.setItem('dash27',JSON.stringify(v))}catch(e){}}};
+let S=Object.assign({},DEFAULTS,store.get()), chart=null, timer=null;
+const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function parseCSV(t){const out=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===','){r.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);out.push(r);r=[];f=''}
+    else f+=c}
+  if(f.length||r.length){r.push(f);out.push(r)}return out}
+const num=s=>{s=String(s==null?'':s).trim();if(!/\d/.test(s))return NaN;const v=parseFloat(s.replace(/[^0-9.\-]/g,''));return isNaN(v)?NaN:v};
+const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const cls=p=>isNaN(p)?'':p>=S.T_GREEN?'g':p>=S.T_MET?'b':p>=S.T_NEAR?'u':'r';
+
+async function grab(range,headers){
+  const url=`https://docs.google.com/spreadsheets/d/${S.SHEET_ID}/gviz/tq?tqx=out:csv&gid=${S.GID}&range=${range}&headers=${headers}&_=${Date.now()}`;
+  const res=await fetch(url); const t=await res.text();
+  if(!res.ok||/^\s*<(!doctype|html)/i.test(t)) throw new Error('blocked');
+  return parseCSV(t);
+}
+const lastRow=rows=>rows.length?rows[rows.length-1]:[];
+function four(row){ // values sit in columns A, D, G, J of the KPI rows
+  if(row.length>=10) return [row[0],row[3],row[6],row[9]];
+  const v=row.filter(c=>c!==''); return [v[0],v[1],v[2],v[3]];
+}
+
+async function load(){
+  $('dot').className='dot';$('status').textContent='Updating…';
+  try{
+    const [r5,r8,meta,months,brands,heat]=await Promise.all([
+      grab(RANGES.row5,0),grab(RANGES.row8,0),grab(RANGES.meta,0),
+      grab(RANGES.months,1),grab(RANGES.brands,1),grab(RANGES.heat,0)]);
+    $('msg').style.display='none';
+    const k5=four(lastRow(r5)), k8=four(lastRow(r8));
+    const m=lastRow(meta).filter(c=>c!=='');
+    const monthRows=months.slice(1).filter(r=>r[0]&&r[0].trim());
+    const brandRows=brands.slice(1).filter(r=>r[0]&&r[0].trim());
+    const heatRows=heat.filter(r=>r[0]&&r[0].trim());
+    renderKPIs(k5,k8,m[m.length-1]);
+    renderMonths(monthRows); renderBrands(brandRows); renderHeat(heatRows,monthRows);
+    $('status').textContent='Updated '+new Date().toLocaleTimeString();
+  }catch(e){
+    $('dot').className='dot err';$('status').textContent='Could not load sheet';
+    const m=$('msg');m.style.display='block';
+    m.innerHTML=`<b>Can't read the Google Sheet.</b> Check:
+    <ol><li><b>The file must be a real Google Sheet.</b> Yours is titled <i>Sales_Target_2027_SEASON_.xlsx</i>, which is still an Excel file opened inside Google Sheets, and live reading doesn't work on those. In Google Sheets choose <i>File → Save as Google Sheets</i>, open the new copy, and paste its ID (the long text between <code>/d/</code> and <code>/edit</code> in the link) and the Dashboard tab's gid (the number after <code>gid=</code>) into Settings above. Keep entering your data in the new copy.</li>
+    <li>Sharing must be <i>Anyone with the link: Viewer</i> on that new copy.</li>
+    <li>Open this page from a web address (GitHub Pages, Netlify, or <code>python -m http.server</code> then <code>localhost:8000</code>), not by double-clicking the file.</li></ol>`;
+  }
+}
+
+function renderKPIs(a,b,through){
+  const pct=num(a[2]);
+  const cards=[
+    ['Season target',a[0]||'–'],
+    ['Actual sales to date',a[1]||'–'],
+    ['% of season target achieved',a[2]||'–',true],
+    ['Still needed to hit target',a[3]||'–'],
+    ['Daily sales needed (rest of season)',b[0]||'–'],
+    ['Loss booked (completed months below target)',b[1]||'–'],
+    ['Latest completed week growth (WoW)',b[2]||'–'],
+    ['Data check (brand names)',b[3]||'–']
+  ];
+  $('kpis').innerHTML=cards.map(([l,v,bar])=>`<div class="card kpi"><div class="l">${esc(l)}</div><div class="v">${esc(v)}</div>${bar?`<div class="prog"><i style="width:${Math.max(0,Math.min(100,isNaN(pct)?0:pct))}%"></i></div>`:''}${l.startsWith('Actual')&&through?`<div class="s">Data through: ${esc(through)}</div>`:''}</div>`).join('');
+}
+
+function renderMonths(rows){
+  const head=['Month','Status','Target','Actual','Achievement %','Still to make','Surplus (+)','Loss (−)','Daily needed','Ahead/behind pace'];
+  $('t_month').innerHTML='<thead><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>{const tot=/season total/i.test(r[0]);const p=num(r[4]);
+      return `<tr class="${tot?'tot':''}">`+head.map((_,i)=>{
+        const v=r[i]||'';
+        if(i===1&&v) return `<td style="text-align:left"><span class="chip ${v.replace(/\s/g,'')}">${esc(v)}</span></td>`;
+        if(i===4) return `<td class="${cls(p)}">${esc(v)}</td>`;
+        return `<td>${esc(v)}</td>`}).join('')+'</tr>'}).join('')+'</tbody>';
+
+  const ms=rows.filter(r=>!/season total/i.test(r[0])).slice(0,12);
+  const labels=ms.map(r=>r[0].replace('*','').trim().slice(0,3));
+  const tgt=ms.map(r=>num(r[2])||0), act=ms.map(r=>num(r[3])||0);
+  const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+  if(chart) chart.destroy();
+  chart=new Chart($('c_month'),{type:'bar',data:{labels,datasets:[
+    {label:'Target',data:tgt,backgroundColor:css('--target'),borderRadius:4},
+    {label:'Actual',data:act,backgroundColor:css('--accent'),borderRadius:4}]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:css('--muted')}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${Math.round(c.parsed.y).toLocaleString()}`}}},
+      scales:{x:{ticks:{color:css('--muted')},grid:{display:false}},y:{ticks:{color:css('--muted'),callback:v=>v>=1e6?(v/1e6)+'M':v>=1e3?(v/1e3)+'k':v},grid:{color:css('--line')}}}}});
+}
+
+function renderBrands(rows){
+  const head=['Brand','Season target','Actual to date','Achievement %','Still needed','Surplus (+)','Loss booked (−)','Daily needed','Share of target','Share of actual'];
+  $('t_brand').innerHTML='<thead><tr>'+head.map(h=>`<th>${h}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>{const tot=/all brands/i.test(r[0]);const p=num(r[3]);
+      return `<tr class="${tot?'tot':''}">`+head.map((_,i)=>i===3
+        ?`<td class="${cls(p)}">${esc(r[i]||'')}</td>`:`<td>${esc(r[i]||'')}</td>`).join('')+'</tr>'}).join('')+'</tbody>';
+}
+
+function renderHeat(rows,monthRows){
+  const status=monthRows.filter(r=>!/season total/i.test(r[0])).slice(0,12).map(r=>r[1]||'');
+  $('t_heat').innerHTML='<thead><tr><th>Brand</th>'+MONTHS.map((m,i)=>`<th>${m}${status[i]?`<div class="na" style="font-weight:400;font-size:10px">${esc(status[i])}</div>`:''}</th>`).join('')+'</tr></thead><tbody>'+
+    rows.map(r=>`<tr class="${/all brands/i.test(r[0])?'tot':''}"><td>${esc(r[0])}</td>`+
+      MONTHS.map((_,i)=>{const v=r[i+1]||'';const p=num(v);return `<td class="${cls(p)}">${v?esc(v):'<span class="na">·</span>'}</td>`}).join('')+'</tr>').join('')+'</tbody>';
+  $('legend').innerHTML=`<span><i class="g"></i>Achieved – above ${S.T_GREEN}%</span><span><i class="b"></i>Just met – from ${S.T_MET}%</span><span><i class="u"></i>Near miss – from ${S.T_NEAR}%</span><span><i class="r"></i>Missed – below ${S.T_NEAR}%</span>`;
+}
+
+function fill(){ $('s_id').value=S.SHEET_ID;$('s_gid').value=S.GID;$('s_ref').value=S.REFRESH;$('s_g').value=S.T_GREEN;$('s_m').value=S.T_MET;$('s_n').value=S.T_NEAR; }
+function schedule(){clearInterval(timer);timer=setInterval(load,Math.max(15,+S.REFRESH||60)*1000)}
+$('refresh').onclick=load;
+$('gear').onclick=()=>{const s=$('settings');s.style.display=s.style.display==='block'?'none':'block'};
+$('apply').onclick=()=>{
+  let id=$('s_id').value.trim(); const m=id.match(/\/d\/([A-Za-z0-9_-]+)/); if(m) id=m[1];
+  S.SHEET_ID=id||DEFAULTS.SHEET_ID; S.GID=$('s_gid').value.trim()||DEFAULTS.GID;
+  S.REFRESH=+$('s_ref').value||60; S.T_GREEN=+$('s_g').value||105; S.T_MET=+$('s_m').value||100; S.T_NEAR=+$('s_n').value||90;
+  store.set(S); fill(); schedule(); load();
+};
+$('reset').onclick=()=>{localStorage.removeItem('dash27');S=Object.assign({},DEFAULTS);fill();schedule();load()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+fill();schedule();load();
+</script>
+</body>
+</html>
